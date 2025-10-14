@@ -1,4 +1,3 @@
-# main.py
 import os
 import random
 from typing import List
@@ -7,19 +6,19 @@ import discord
 from discord import Embed, Interaction
 from discord.ext import commands
 from dotenv import load_dotenv
+import asyncio
 
-# Carrega .env
 load_dotenv()
 TOKEN = os.getenv("DISCORD_TOKEN")
 
 # -----------------------
-# Configurações / Intents
+#      Configurações
 # -----------------------
 intents = discord.Intents.default()
 intents.message_content = True
 intents.guilds = True
-intents.members = True        # necessário para ler membros do VC
-intents.voice_states = True   # necessário para saber se o usuário está em VC
+intents.members = True       
+intents.voice_states = True  
 
 bot = commands.Bot(command_prefix="/", intents=intents, help_command=None)
 
@@ -188,27 +187,71 @@ async def sortear_capitaes8(interaction: Interaction):
         await interaction.followup.send(embed=embed)
 
 
-# times_custom: nomes separados por vírgula (grupos de 5, mínimo 10, número de times deve ser par)
-@bot.tree.command(name="criar_times_por_lista", description="Cria times de 5 jogadores a partir de uma lista de nicks separados por vírgulas.")
-async def times_custom(interaction: Interaction, membros: str):
+@bot.tree.command(
+    name="criar_times_por_lista",
+    description="Cria times com quantidade personalizada de jogadores."
+)
+async def times_custom(interaction: Interaction, membros: str, jogadores_por_time: int):
     await interaction.response.defer()
+
+    # Processa nomes
     lista_membros = [m.strip() for m in membros.split(",") if m.strip()]
 
-    if len(lista_membros) < 10:
-        return await interaction.followup.send(embed=Embed(title="Ops!", description="É necessário pelo menos 10 nomes para formar times de 5 jogadores!", color=discord.Color.red()))
+    # Validações básicas
+    if jogadores_por_time <= 0:
+        return await interaction.followup.send(embed=Embed(
+            title="Ops!",
+            description="A quantidade de jogadores por time deve ser maior que zero!",
+            color=discord.Color.red()
+        ))
 
-    if len(lista_membros) % 5 != 0:
-        return await interaction.followup.send(embed=Embed(title="Ops!", description="O número total de jogadores não permite formar times completos de 5.", color=discord.Color.red()))
+    if len(lista_membros) < jogadores_por_time:
+        return await interaction.followup.send(embed=Embed(
+            title="Ops!",
+            description=f"Você precisa de pelo menos {jogadores_por_time} nomes para formar um time!",
+            color=discord.Color.red()
+        ))
 
-    num_times = len(lista_membros) // 5
-    if num_times % 2 != 0:
-        return await interaction.followup.send(embed=Embed(title="Ops!", description=f"O número de times formados ({num_times}) não é par. Adicione ou remova 5 jogadores para ajustar.", color=discord.Color.red()))
-
+    # Embaralha e divide em times
     embaralhar_vetor_criativo(lista_membros)
-    times = [lista_membros[i*5:(i+1)*5] for i in range(num_times)]
+    times = [lista_membros[i:i + jogadores_por_time] for i in range(0, len(lista_membros), jogadores_por_time)]
+
+    # Mostra times sendo sorteados
     for i, time in enumerate(times, start=1):
-        embed = Embed(title=f"Time {i}", description="\n".join(time), color=discord.Color.blue())
-        await interaction.followup.send(embed=embed)
+        capitao = random.choice(time)
+        time_formatado = [f"{jogador} (capitão)" if jogador == capitao else jogador for jogador in time]
+
+        embed = Embed(title=f"Sorteando Time {i}...", description="Preparando o sorteio...", color=discord.Color.blue())
+        msg = await interaction.followup.send(embed=embed, wait=True)
+
+        nomes_revelados = []
+        total = len(time_formatado)
+
+        # Revela nome a nome com barra de progresso
+        for idx, nome in enumerate(time_formatado, start=1):
+            nomes_revelados.append(nome)
+
+            # Calcula progresso e cria barra no estilo HUD
+            progresso = int((idx / total) * 10)
+            percentual = int((idx / total) * 100)
+            barra = f"{'▰' * progresso}{'▱' * (10 - progresso)} {percentual}%"
+
+            # Atualiza visual no embed
+            embed.description = (
+                f"```\n{barra}\n```"
+                f"**Jogadores:**\n" + "\n".join(nomes_revelados)
+            )
+            await msg.edit(embed=embed)
+            await asyncio.sleep(0.5)  # tempo entre nomes
+
+        # Finaliza visual do time
+        embed.title = f"Time {i}"
+        embed.color = discord.Color.green()
+        # embed.set_footer(text=f"{len(time)} jogador(es)")
+        embed.description = "\n".join(nomes_revelados)
+        await msg.edit(embed=embed)
+        await asyncio.sleep(1)
+
 
 
 # Help / listar todos os comandos
@@ -222,7 +265,7 @@ async def help_cmd(interaction: Interaction):
     embed.add_field(name=":small_blue_diamond: /criar_times40", value="Cria 8 times usando 40 membros (5 por time).", inline=False)
     embed.add_field(name=":small_blue_diamond: /sortear_capitaes", value="Sorteia 4 capitães aleatórios.", inline=False)
     embed.add_field(name=":small_blue_diamond:/sortear_capitaes8", value="Sorteia 8 capitães aleatórios.", inline=False)
-    embed.add_field(name=":small_blue_diamond: /criar_times_por_lista <nicks>", value="Cria times de 5 a partir de nicks separados por vírgula.", inline=False)
+    embed.add_field(name=":small_blue_diamond: /criar_times_por_lista <nicks>", value="Cria times a partir de nicks separados por vírgula.", inline=False)
     await interaction.response.send_message(embed=embed)
 
 
